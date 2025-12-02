@@ -11,6 +11,8 @@ const allowedOrigins = [
   'http://localhost:8000',
   'http://127.0.0.1:8000',
   'https://blurb-theta.vercel.app',
+  'https://blurb-theta.vercel.app/login',
+  'https://blurb-theta.vercel.app/signup',
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
@@ -31,7 +33,6 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions)); // Handle preflight requests
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
