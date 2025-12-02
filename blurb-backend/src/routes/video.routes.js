@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const videoController = require('../controllers/video.controller');
+const captionRoutes = require('./caption.routes');
+const transcriptionRoutes = require('./transcription.routes');
 const { authenticate } = require('../middlewares/auth.middleware');
 const { upload, handleMulterError } = require('../config/multer');
 const {
@@ -9,10 +11,6 @@ const {
   validatePagination,
 } = require('../middlewares/video.middleware');
 
-// Caption Routes
-const captionRoutes = require('./caption.routes');
-
-// All routes require authentication
 router.use(authenticate);
 
 // Storage usage (must be before /:id route)
@@ -29,5 +27,10 @@ router.use('/:id/captions', (req, res, next) => {
   req.params.videoId = req.params.id;
   next();
 }, captionRoutes);
+
+router.use('/:id/transcribe', (req, res, next) => {
+  req.params.videoId = req.params.id;
+  next();
+}, transcriptionRoutes);
 
 module.exports = router;
