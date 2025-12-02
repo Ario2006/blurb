@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router({ mergeParams: true });
 const transcriptionController = require('../controllers/transcription.controller');
-const authMiddleware = require('../middlewares/auth.middleware');
+const { authenticate } = require('../middlewares/auth.middleware');
 
 // All routes require authentication
-router.use(authMiddleware);
+router.use(authenticate);
 
 // POST /api/videos/:id/transcribe - Start transcription
 router.post('/', transcriptionController.transcribe);

@@ -5,13 +5,17 @@ class TranscriptionController {
   /**
    * Start transcription for a video
    * POST /api/videos/:id/transcribe
+   * Body: { language: "en" | "es" | "auto" | ... }
    */
   async transcribe(req, res) {
     try {
       const { id: videoId } = req.params;
       const userId = req.user.id;
+      const { language = 'auto' } = req.body;
 
-      const result = await transcriptionService.transcribeVideo(videoId, userId);
+      const result = await transcriptionService.transcribeVideo(videoId, userId, {
+        language,
+      });
 
       return ApiResponse.success(
         res,

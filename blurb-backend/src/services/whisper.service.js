@@ -16,10 +16,11 @@ class WhisperService {
   async transcribe(audioPath, options = {}) {
     const {
       withTimestamps = true,
+      language = 'auto',
     } = options;
 
     console.log(`[WhisperService] Starting transcription: ${audioPath}`);
-    console.log(`[WhisperService] Using model: ${this.modelName}`);
+    console.log(`[WhisperService] Using model: ${this.modelName}, language: ${language}`);
 
     try {
       // Verify audio file exists
@@ -30,24 +31,23 @@ class WhisperService {
       const result = await nodewhisper(audioPath, {
         modelName: this.modelName,
         autoDownloadModelName: this.modelName,
-        removeWavFileAfterTranscription: false, // We handle cleanup ourselves
-        withCuda: false, // Set to true if you have CUDA GPU
+        removeWavFileAfterTranscription: false,
+        withCuda: false,
         whisperOptions: {
           outputInText: false,
           outputInVtt: false,
           outputInSrt: true,
           outputInCsv: false,
           translateToEnglish: false,
-          language: language,
+          language: language === 'auto' ? undefined : language,
           wordTimestamps: withTimestamps,
-          timestamps_length: 20, // Max segment length in seconds
+          timestamps_length: 20,
           splitOnWord: true,
         },
       });
 
       console.log(`[WhisperService] Raw result:`, result);
 
-      // Parse the result into caption segments
       const segments = this.parseTranscriptionResult(result, audioPath);
       
       console.log(`[WhisperService] Transcription complete: ${segments.length} segments`);
@@ -68,12 +68,23 @@ class WhisperService {
   parseTranscriptionResult(result, audioPath) {
     // nodejs-whisper outputs an SRT file alongside the audio
     const srtPath = audioPath.replace(/\.[^/.]+$/, '.wav.srt');
+    const srtPath2 = audioPath + '.srt';
     
-    if (fs.existsSync(srtPath)) {
-      const segments = this.parseSrtFile(srtPath);
-      // Clean up SRT file after parsing
-      fs.unlinkSync(srtPath);
-      return segments;
+    // Try multiple possible SRT paths
+    const possiblePaths = [srtPath, srtPath2, audioPath.replace('.wav', '.srt')];
+    
+    for (const p of possiblePaths) {
+      if (fs.existsSync(p)) {
+        console.log(`[WhisperService] Found SRT file at: ${p}`);
+        const segments = this.parseSrtFile(p);
+        // Clean up SRT file after parsing
+        try {
+          fs.unlinkSync(p);
+        } catch (e) {
+          console.warn(`[WhisperService] Could not delete SRT file: ${e.message}`);
+        }
+        return segments;
+      }
     }
 
     // Fallback: if result is already parsed segments
@@ -167,10 +178,10 @@ class WhisperService {
    */
   getAvailableModels() {
     return [
-      { name: 'tiny.en', size: '39MB', speed: 'fastest', accuracy: 'lowest' },
-      { name: 'base.en', size: '142MB', speed: 'fast', accuracy: 'good' },
-      { name: 'small.en', size: '466MB', speed: 'medium', accuracy: 'better' },
-      { name: 'medium.en', size: '1.5GB', speed: 'slow', accuracy: 'high' },
+      { name: 'tiny', size: '39MB', speed: 'fastest', accuracy: 'lowest' },
+      { name: 'base', size: '142MB', speed: 'fast', accuracy: 'good' },
+      { name: 'small', size: '466MB', speed: 'medium', accuracy: 'better' },
+      { name: 'medium', size: '1.5GB', speed: 'slow', accuracy: 'high' },
       { name: 'large-v3', size: '3GB', speed: 'slowest', accuracy: 'highest' },
     ];
   }
