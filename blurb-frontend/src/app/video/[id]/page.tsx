@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { videoApi, captionApi } from '@/lib/api';
+import { youtubeApi, captionApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
 interface Caption {
@@ -13,36 +13,70 @@ interface Caption {
   orderIndex: number;
 }
 
+interface TransformMode {
+  key: string;
+  code: string;
+  name: string;
+  prompt: string;
+}
+
 interface Video {
   id: string;
   title: string;
-  filepath: string;
+  youtubeVideoId: string | null;
+  youtubeUrl: string | null;
+  thumbnailUrl: string | null;
+  language: string | null;
   status: string;
   captions: Caption[];
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:8080';
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  hinglish: 'Hinglish',
+  'hi-roman': 'Hindi (Roman)',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  pt: 'Portuguese',
+  ru: 'Russian',
+  ja: 'Japanese',
+  ko: 'Korean',
+  zh: 'Chinese',
+  ar: 'Arabic',
+  ta: 'Tamil',
+  te: 'Telugu',
+  bn: 'Bengali',
+  mr: 'Marathi',
+  gu: 'Gujarati',
+  pa: 'Punjabi',
+  'en-formal': 'Formal English',
+  'en-simple': 'Simple English',
+};
 
 export default function VideoEditorPage() {
   const params = useParams();
   const id = params.id as string;
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
-  const playerRef = useRef<HTMLVideoElement | null>(null);
+  const captionsContainerRef = useRef<HTMLDivElement>(null);
 
   const [video, setVideo] = useState<Video | null>(null);
   const [captions, setCaptions] = useState<Caption[]>([]);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [modes, setModes] = useState<TransformMode[]>([]);
+  const [selectedMode, setSelectedMode] = useState('hinglish');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isTransforming, setIsTransforming] = useState(false);
   const [editingCaption, setEditingCaption] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
 
   const fetchVideo = useCallback(async () => {
     try {
-      const res = await videoApi.getOne(id);
+      const res = await youtubeApi.getOne(id);
       setVideo(res.data.data);
       setCaptions(res.data.data.captions || []);
     } catch (error) {
@@ -53,6 +87,15 @@ export default function VideoEditorPage() {
     }
   }, [id, router]);
 
+  const fetchModes = useCallback(async () => {
+    try {
+      const res = await youtubeApi.getModes();
+      setModes(res.data.data || []);
+    } catch (error) {
+      console.error('Failed to fetch modes:', error);
+    }
+  }, []);
+
   useEffect(() => {
     if (!authLoading && !user) {
       router.push('/login');
@@ -62,18 +105,24 @@ export default function VideoEditorPage() {
   useEffect(() => {
     if (user && id) {
       fetchVideo();
+      fetchModes();
     }
-  }, [user, id, fetchVideo]);
+  }, [user, id, fetchVideo, fetchModes]);
 
-  const getCurrentCaption = () => {
-    return captions.find(
-      (c) => currentTime >= c.startTime && currentTime <= c.endTime
-    );
-  };
-
-  const handleCaptionClick = (caption: Caption) => {
-    if (playerRef.current) {
-      playerRef.current.currentTime = caption.startTime;
+  const handleTransform = async () => {
+    if (!video || !selectedMode) return;
+    
+    setIsTransforming(true);
+    try {
+      const res = await youtubeApi.transform(video.id, selectedMode);
+      setVideo(res.data.data);
+      setCaptions(res.data.data.captions || []);
+      alert(`Captions transformed to ${LANGUAGE_NAMES[selectedMode] || selectedMode}!`);
+    } catch (error: any) {
+      console.error('Failed to transform:', error);
+      alert(error.response?.data?.message || 'Transformation failed');
+    } finally {
+      setIsTransforming(false);
     }
   };
 
@@ -109,31 +158,24 @@ export default function VideoEditorPage() {
     }
   };
 
+  const handleGetSummary = async () => {
+    if (!video) return;
+    setLoadingSummary(true);
+    try {
+      const res = await youtubeApi.getSummary(video.id);
+      setSummary(res.data.data.summary);
+    } catch (error) {
+      console.error('Failed to get summary:', error);
+      alert('Failed to generate summary');
+    } finally {
+      setLoadingSummary(false);
+    }
+  };
+
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
-    const ms = Math.floor((seconds % 1) * 100);
-    return `${mins}:${secs.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
-  };
-
-  const handleExportVideo = async () => {
-    if (!video) return;
-    setExporting(true);
-    try {
-      const res = await videoApi.exportVideo(video.id);
-      const blob = new Blob([res.data], { type: 'video/mp4' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${video.title || 'video'}_with_captions.mp4`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('Failed to export video:', error);
-      alert('Failed to export video with captions. Please try again.');
-    } finally {
-      setExporting(false);
-    }
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
   const exportSRT = () => {
@@ -148,7 +190,18 @@ export default function VideoEditorPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${video?.title || 'captions'}.srt`;
+    a.download = `${video?.title || 'captions'}_${video?.language || 'en'}.srt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportTXT = () => {
+    const txtContent = captions.map(c => c.text).join('\n\n');
+    const blob = new Blob([txtContent], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${video?.title || 'transcript'}_${video?.language || 'en'}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -159,6 +212,12 @@ export default function VideoEditorPage() {
     const s = Math.floor(seconds % 60);
     const ms = Math.floor((seconds % 1) * 1000);
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')},${ms.toString().padStart(3, '0')}`;
+  };
+
+  const copyToClipboard = () => {
+    const text = captions.map(c => c.text).join('\n\n');
+    navigator.clipboard.writeText(text);
+    alert('Transcript copied to clipboard!');
   };
 
   if (authLoading || isLoading) {
@@ -180,11 +239,10 @@ export default function VideoEditorPage() {
     );
   }
 
-  const currentCaption = getCurrentCaption();
-  const filename = video.filepath.split('/').pop();
-  const videoUrl = `${API_BASE}/uploads/videos/${filename}`;
-
-  console.log('Video URL:', videoUrl); // Debug log
+  // Group modes by category for better UX
+  const popularModes = modes.filter(m => ['hinglish', 'hi', 'hi-roman', 'en'].includes(m.code));
+  const indianLangModes = modes.filter(m => ['ta', 'te', 'bn', 'mr', 'gu', 'pa'].includes(m.code));
+  const otherModes = modes.filter(m => !['hinglish', 'hi', 'hi-roman', 'en', 'ta', 'te', 'bn', 'mr', 'gu', 'pa'].includes(m.code));
 
   return (
     <div className="min-h-screen bg-gray-900">
@@ -199,20 +257,31 @@ export default function VideoEditorPage() {
               ← Back
             </button>
             <h1 className="text-xl font-semibold text-white truncate max-w-md">{video.title}</h1>
+            {video.language && (
+              <span className="px-2 py-1 bg-blue-600 text-xs text-white rounded">
+                {LANGUAGE_NAMES[video.language] || video.language}
+              </span>
+            )}
           </div>
           <div className="flex gap-2">
             <button
-              onClick={exportSRT}
-              className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-sm font-medium transition-colors"
+              onClick={copyToClipboard}
+              className="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors"
+              title="Copy to clipboard"
             >
-              Export SRT
+              📋 Copy
             </button>
             <button
-              onClick={handleExportVideo}
-              disabled={exporting || captions.length === 0}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded text-sm font-medium transition-colors disabled:opacity-50"
+              onClick={exportTXT}
+              className="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors"
             >
-              {exporting ? 'Exporting...' : 'Download Video'}
+              Export TXT
+            </button>
+            <button
+              onClick={exportSRT}
+              className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-sm font-medium transition-colors"
+            >
+              Export SRT
             </button>
           </div>
         </div>
@@ -220,85 +289,146 @@ export default function VideoEditorPage() {
 
       <main className="max-w-7xl mx-auto px-4 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Video Player */}
-          <div>
-            <div className="relative bg-black rounded-lg overflow-hidden aspect-video">
-              <video
-                ref={playerRef as React.RefObject<HTMLVideoElement>}
-                src={videoUrl}
-                className="w-full h-full"
-                controls
-                playsInline
-                preload="metadata"
-                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                onPlay={() => setIsPlaying(true)}
-                onPause={() => setIsPlaying(false)}
-                onError={(e) => {
-                  console.error('Video error:', e.currentTarget.error);
-                  alert(`Video failed to load. URL: ${videoUrl}`);
-                }}
-                onLoadedMetadata={() => console.log('Video metadata loaded')}
-              />
-              
-              {/* Caption Overlay */}
-              {currentCaption && (
-                <div className="absolute bottom-16 left-0 right-0 text-center px-4 pointer-events-none">
-                  <span className="bg-black/80 text-white px-4 py-2 rounded text-lg inline-block max-w-full">
-                    {currentCaption.text}
-                  </span>
+          {/* Left Column - Video & Transform */}
+          <div className="space-y-6">
+            {/* YouTube Embed */}
+            <div className="bg-black rounded-lg overflow-hidden aspect-video">
+              {video.youtubeVideoId ? (
+                <iframe
+                  src={`https://www.youtube.com/embed/${video.youtubeVideoId}`}
+                  className="w-full h-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-gray-500">
+                  Video not available
                 </div>
               )}
             </div>
-            
-            <div className="mt-4 text-gray-400 text-sm">
-              Current time: {formatTime(currentTime)} | Video URL: <a href={videoUrl} target="_blank" className="text-blue-400 underline">{filename}</a>
+
+            {/* Transform Section */}
+            <div className="bg-gray-800 rounded-lg p-6">
+              <h2 className="text-lg font-semibold text-white mb-4">
+                🌐 Transform Transcript
+              </h2>
+              
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm text-gray-400 mb-2">
+                    Select Language/Mode
+                  </label>
+                  <select
+                    value={selectedMode}
+                    onChange={(e) => setSelectedMode(e.target.value)}
+                    className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <optgroup label="⭐ Popular">
+                      {popularModes.map((mode) => (
+                        <option key={mode.code} value={mode.code}>
+                          {mode.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="🇮🇳 Indian Languages">
+                      {indianLangModes.map((mode) => (
+                        <option key={mode.code} value={mode.code}>
+                          {mode.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="🌍 Other Languages">
+                      {otherModes.map((mode) => (
+                        <option key={mode.code} value={mode.code}>
+                          {mode.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+
+                <button
+                  onClick={handleTransform}
+                  disabled={isTransforming || captions.length === 0}
+                  className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+                >
+                  {isTransforming ? (
+                    <>
+                      <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-white"></div>
+                      Transforming with Gemini AI...
+                    </>
+                  ) : (
+                    <>
+                      ✨ Transform to {LANGUAGE_NAMES[selectedMode] || selectedMode}
+                    </>
+                  )}
+                </button>
+
+                <p className="text-gray-500 text-sm text-center">
+                  Powered by Gemini 2.0 Flash AI
+                </p>
+              </div>
+            </div>
+
+            {/* Summary Section */}
+            <div className="bg-gray-800 rounded-lg p-6">
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-lg font-semibold text-white">📝 Video Summary</h2>
+                <button
+                  onClick={handleGetSummary}
+                  disabled={loadingSummary || captions.length === 0}
+                  className="px-3 py-1 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 text-white text-sm rounded transition-colors"
+                >
+                  {loadingSummary ? 'Generating...' : 'Generate'}
+                </button>
+              </div>
+              {summary ? (
+                <p className="text-gray-300">{summary}</p>
+              ) : (
+                <p className="text-gray-500 text-sm">
+                  Click &quot;Generate&quot; to create an AI-powered summary of this video.
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Caption Editor */}
-          <div className="bg-gray-800 rounded-lg p-4 max-h-[600px] overflow-y-auto">
+          {/* Right Column - Captions */}
+          <div className="bg-gray-800 rounded-lg p-4">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-semibold text-white">
-                Captions ({captions.length})
+                Transcript ({captions.length} segments)
               </h2>
             </div>
             
             {captions.length === 0 ? (
-              <div className="text-center py-8 text-gray-400">
-                No captions available
+              <div className="text-center py-12 text-gray-400">
+                <p>No transcript available</p>
+                <p className="text-sm mt-2">This video might not have captions enabled on YouTube.</p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div 
+                ref={captionsContainerRef}
+                className="space-y-2 max-h-[700px] overflow-y-auto pr-2"
+              >
                 {captions.map((caption) => (
                   <div
                     key={caption.id}
-                    className={`p-3 rounded cursor-pointer transition-colors ${
-                      currentCaption?.id === caption.id
-                        ? 'bg-blue-600/30 border border-blue-500'
-                        : 'bg-gray-700 hover:bg-gray-600'
-                    }`}
-                    onClick={() => handleCaptionClick(caption)}
+                    className="p-3 rounded bg-gray-700 hover:bg-gray-600 transition-colors"
                   >
                     <div className="flex justify-between items-start mb-1">
-                      <span className="text-xs text-gray-400">
-                        {formatTime(caption.startTime)} → {formatTime(caption.endTime)}
+                      <span className="text-xs text-blue-400 font-mono">
+                        {formatTime(caption.startTime)}
                       </span>
                       <div className="flex gap-2">
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEditCaption(caption);
-                          }}
-                          className="text-xs text-blue-400 hover:underline"
+                          onClick={() => handleEditCaption(caption)}
+                          className="text-xs text-gray-400 hover:text-blue-400"
                         >
                           Edit
                         </button>
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteCaption(caption.id);
-                          }}
-                          className="text-xs text-red-400 hover:underline"
+                          onClick={() => handleDeleteCaption(caption.id)}
+                          className="text-xs text-gray-400 hover:text-red-400"
                         >
                           Delete
                         </button>
@@ -306,7 +436,7 @@ export default function VideoEditorPage() {
                     </div>
                     
                     {editingCaption === caption.id ? (
-                      <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex gap-2 mt-2">
                         <input
                           type="text"
                           value={editText}
@@ -329,7 +459,7 @@ export default function VideoEditorPage() {
                         </button>
                       </div>
                     ) : (
-                      <p className="text-white text-sm">{caption.text}</p>
+                      <p className="text-white text-sm leading-relaxed">{caption.text}</p>
                     )}
                   </div>
                 ))}

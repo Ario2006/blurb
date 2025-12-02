@@ -37,7 +37,6 @@ const signup = async ({ email, password, name }) => {
       email: true,
       name: true,
       role: true,
-      isVerified: true,
       createdAt: true,
     },
   });
@@ -101,7 +100,6 @@ const login = async ({ email, password }) => {
       email: user.email,
       name: user.name,
       role: user.role,
-      isVerified: user.isVerified,
     },
     accessToken,
     refreshToken,
@@ -192,7 +190,6 @@ const getProfile = async (userId) => {
       email: true,
       name: true,
       role: true,
-      isVerified: true,
       createdAt: true,
       updatedAt: true,
       _count: {

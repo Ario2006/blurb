@@ -2,11 +2,11 @@ const express = require('express');
 const router = express.Router();
 
 const authRoutes = require('./auth.routes');
-const videoRoutes = require('./video.routes');
-const captionDirectRoutes = require('./captionDirect.routes');
+const captionRoutes = require('./captionDirect.routes');
+const youtubeRoutes = require('./youtube.routes');
 
-// Mount routes
 router.use('/auth', authRoutes);
-router.use('/videos', videoRoutes);
-router.use('/captions', captionDirectRoutes);
+router.use('/captions', captionRoutes);
+router.use('/youtube', youtubeRoutes);
+
 module.exports = router;

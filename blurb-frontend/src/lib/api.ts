@@ -4,12 +4,9 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api';
 
 const api = axios.create({
   baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  headers: { 'Content-Type': 'application/json' },
 });
 
-// Add auth token to requests
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('accessToken');
@@ -20,7 +17,6 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle token refresh
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -43,38 +39,26 @@ export const authApi = {
   getMe: () => api.get('/auth/me'),
 };
 
-export const videoApi = {
-  upload: (file: File, title?: string, onProgress?: (percent: number) => void) => {
-    const formData = new FormData();
-    formData.append('video', file);
-    if (title) formData.append('title', title);
-    return api.post('/videos', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: (progressEvent) => {
-        if (progressEvent.total && onProgress) {
-          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          onProgress(percent);
-        }
-      },
-    });
-  },
-  getAll: (params?: { page?: number; limit?: number }) =>
-    api.get('/videos', { params }),
-  getOne: (id: string) => api.get(`/videos/${id}`),
-  delete: (id: string) => api.delete(`/videos/${id}`),
-  transcribe: (id: string, language?: string) =>
-    api.post(`/videos/${id}/transcribe`, { language }),
-  getTranscriptionStatus: (id: string) =>
-    api.get(`/videos/${id}/transcribe/status`),
-  exportVideo: (id: string) =>
-    api.get(`/videos/${id}/export`, { responseType: 'blob' }),
-};
-
 export const captionApi = {
-  getAll: (videoId: string) => api.get(`/videos/${videoId}/captions`),
   update: (captionId: string, data: { text?: string; startTime?: number; endTime?: number }) =>
     api.put(`/captions/${captionId}`, data),
   delete: (captionId: string) => api.delete(`/captions/${captionId}`),
+};
+
+export const youtubeApi = {
+  addVideo: (url: string, language?: string) =>
+    api.post('/youtube', { url, language }),
+  getAll: (params?: { page?: number; limit?: number; search?: string }) =>
+    api.get('/youtube', { params }),
+  getOne: (id: string) => api.get(`/youtube/${id}`),
+  delete: (id: string) => api.delete(`/youtube/${id}`),
+  validate: (url: string) => api.post('/youtube/validate', { url }),
+  getModes: () => api.get('/youtube/modes'),
+  transform: (id: string, mode: string) =>
+    api.post(`/youtube/${id}/transform`, { mode }),
+  refetch: (id: string, language?: string) =>
+    api.post(`/youtube/${id}/refetch`, { language }),
+  getSummary: (id: string) => api.get(`/youtube/${id}/summary`),
 };
 
 export default api;
