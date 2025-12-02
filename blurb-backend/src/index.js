@@ -8,9 +8,16 @@ const routes = require('./routes');
 
 const app = express();
 
+// Allowed origins for CORS
+const allowedOrigins = [
+  'http://localhost:8000',
+  'http://127.0.0.1:8000',
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:8000', 'http://127.0.0.1:8000'],
+  origin: allowedOrigins,
   credentials: true,
 }));
 app.use(express.json());
