@@ -9,6 +9,9 @@ const {
   validatePagination,
 } = require('../middlewares/video.middleware');
 
+// Caption Routes
+const captionRoutes = require('./caption.routes');
+
 // All routes require authentication
 router.use(authenticate);
 
@@ -21,5 +24,10 @@ router.get('/', validatePagination, videoController.getVideos);
 router.get('/:id', validateVideoId, videoController.getVideo);
 router.put('/:id', validateVideoId, validateVideoUpdate, videoController.updateVideo);
 router.delete('/:id', validateVideoId, videoController.deleteVideo);
+
+router.use('/:id/captions', (req, res, next) => {
+  req.params.videoId = req.params.id;
+  next();
+}, captionRoutes);
 
 module.exports = router;
