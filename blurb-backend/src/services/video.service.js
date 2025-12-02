@@ -181,6 +181,26 @@ const deleteVideo = async (videoId, userId) => {
   );
   await deleteFile(audioPath);
 
+  // Delete exported video with burned captions if exists
+  const exportedVideoPath = path.join(
+    __dirname,
+    '../uploads/exports',
+    `${videoId}_burned.mp4`
+  );
+  await deleteFile(exportedVideoPath);
+
+  // Delete SRT caption file if exists
+  const srtPath = path.join(
+    __dirname,
+    '../uploads/exports',
+    `${videoId}.srt`
+  );
+  await deleteFile(srtPath);
+
+  // Also check /tmp for SRT files (used during export)
+  const tmpSrtPath = `/tmp/${videoId}.srt`;
+  await deleteFile(tmpSrtPath);
+
   // Delete video record (cascades to captions and style)
   await prisma.video.delete({
     where: { id: videoId },
