@@ -66,6 +66,8 @@ export const videoApi = {
     api.post(`/videos/${id}/transcribe`, { language }),
   getTranscriptionStatus: (id: string) =>
     api.get(`/videos/${id}/transcribe/status`),
+  exportVideo: (id: string) =>
+    api.get(`/videos/${id}/export`, { responseType: 'blob' }),
 };
 
 export const captionApi = {

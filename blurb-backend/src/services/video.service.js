@@ -6,6 +6,8 @@ const {
   buildFilterOptions,
   createPaginationMeta,
 } = require('../utils/pagination');
+const ffmpeg = require('fluent-ffmpeg');
+const fs = require('fs');
 const path = require('path');
 
 // Filter configuration for videos
@@ -210,4 +212,73 @@ module.exports = {
   updateVideo,
   deleteVideo,
   getStorageUsage,
+  exportWithBurnedCaptions: async (videoId, userId) => {
+    // Validate video and ownership
+    const video = await prisma.video.findFirst({
+      where: { id: videoId, userId },
+      include: { captions: { orderBy: { orderIndex: 'asc' } } },
+    });
+
+    if (!video) throw { status: 404, message: 'Video not found' };
+    if (!video.filepath) throw { status: 400, message: 'Video file path not found' };
+
+    const captions = video.captions || [];
+    if (captions.length === 0) throw { status: 400, message: 'No captions available to export' };
+
+    // Build SRT content
+    const srtEntries = captions.map((c, i) => {
+      const start = formatSRTTime(c.startTime || 0);
+      const end = formatSRTTime(c.endTime || (c.startTime || 0) + 2);
+      const text = (c.text || '').replace(/\r?\n/g, ' ');
+      return `${i + 1}\n${start} --> ${end}\n${text}\n`;
+    }).join('\n');
+
+    const exportsDir = path.join(__dirname, '../uploads/exports');
+    if (!fs.existsSync(exportsDir)) fs.mkdirSync(exportsDir, { recursive: true });
+
+    // Use /tmp for the SRT file to avoid path escaping issues with FFmpeg
+    const srtPath = `/tmp/${video.id}.srt`;
+    fs.writeFileSync(srtPath, srtEntries, 'utf-8');
+
+    const inputPath = video.filepath;
+    const outputPath = path.join(exportsDir, `${video.id}_burned.mp4`);
+
+    // If an existing output exists, delete it first
+    try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch (e) {}
+
+    // Run ffmpeg to burn subtitles
+    await new Promise((resolve, reject) => {
+      ffmpeg(inputPath)
+        .outputOptions(['-c:v libx264', '-crf 23', '-preset veryfast'])
+        .videoCodec('libx264')
+        .audioCodec('copy')
+        .outputOptions([`-vf`, `subtitles=${srtPath}`])
+        .on('start', (cmd) => console.log('[VideoService] ffmpeg start:', cmd))
+        .on('error', (err) => {
+          console.error('[VideoService] ffmpeg error:', err.message);
+          reject(new Error(`Failed to export video: ${err.message}`));
+        })
+        .on('end', () => {
+          console.log('[VideoService] ffmpeg finished, output:', outputPath);
+          // Clean up temp SRT file
+          try { fs.unlinkSync(srtPath); } catch (e) {}
+          resolve();
+        })
+        .save(outputPath);
+    });
+
+    return outputPath;
+  }
 };
+
+function pad(num, size = 2) {
+  return String(num).padStart(size, '0');
+}
+
+function formatSRTTime(seconds = 0) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  const ms = Math.floor((seconds % 1) * 1000);
+  return `${pad(h)}:${pad(m)}:${pad(s)},${String(ms).padStart(3, '0')}`;
+}

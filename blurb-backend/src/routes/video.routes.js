@@ -20,6 +20,7 @@ router.get('/storage', videoController.getStorageUsage);
 router.post('/', upload.single('video'), handleMulterError, videoController.uploadVideo);
 router.get('/', validatePagination, videoController.getVideos);
 router.get('/:id', validateVideoId, videoController.getVideo);
+router.get('/:id/export', validateVideoId, videoController.exportVideo);
 router.put('/:id', validateVideoId, validateVideoUpdate, videoController.updateVideo);
 router.delete('/:id', validateVideoId, videoController.deleteVideo);
 

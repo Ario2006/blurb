@@ -2,12 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import { videoApi, captionApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-
-// Dynamically import ReactPlayer to avoid SSR issues
-const ReactPlayer = dynamic(() => import('react-player'), { ssr: false });
 
 interface Caption {
   id: string;
@@ -32,7 +28,7 @@ export default function VideoEditorPage() {
   const id = params.id as string;
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
-  const playerRef = useRef<typeof ReactPlayer | null>(null);
+  const playerRef = useRef<HTMLVideoElement | null>(null);
 
   const [video, setVideo] = useState<Video | null>(null);
   const [captions, setCaptions] = useState<Caption[]>([]);
@@ -42,6 +38,7 @@ export default function VideoEditorPage() {
   const [editText, setEditText] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const fetchVideo = useCallback(async () => {
     try {
@@ -76,8 +73,7 @@ export default function VideoEditorPage() {
 
   const handleCaptionClick = (caption: Caption) => {
     if (playerRef.current) {
-      // @ts-expect-error - ReactPlayer ref typing
-      playerRef.current.seekTo(caption.startTime, 'seconds');
+      playerRef.current.currentTime = caption.startTime;
     }
   };
 
@@ -118,6 +114,26 @@ export default function VideoEditorPage() {
     const secs = Math.floor(seconds % 60);
     const ms = Math.floor((seconds % 1) * 100);
     return `${mins}:${secs.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+  };
+
+  const handleExportVideo = async () => {
+    if (!video) return;
+    setExporting(true);
+    try {
+      const res = await videoApi.exportVideo(video.id);
+      const blob = new Blob([res.data], { type: 'video/mp4' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${video.title || 'video'}_with_captions.mp4`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Failed to export video:', error);
+      alert('Failed to export video with captions. Please try again.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const exportSRT = () => {
@@ -165,7 +181,10 @@ export default function VideoEditorPage() {
   }
 
   const currentCaption = getCurrentCaption();
-  const videoUrl = `${API_BASE}/${video.filepath.replace(/^src\//, '')}`;
+  const filename = video.filepath.split('/').pop();
+  const videoUrl = `${API_BASE}/uploads/videos/${filename}`;
+
+  console.log('Video URL:', videoUrl); // Debug log
 
   return (
     <div className="min-h-screen bg-gray-900">
@@ -181,12 +200,21 @@ export default function VideoEditorPage() {
             </button>
             <h1 className="text-xl font-semibold text-white truncate max-w-md">{video.title}</h1>
           </div>
-          <button
-            onClick={exportSRT}
-            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-sm font-medium transition-colors"
-          >
-            Export SRT
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={exportSRT}
+              className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-sm font-medium transition-colors"
+            >
+              Export SRT
+            </button>
+            <button
+              onClick={handleExportVideo}
+              disabled={exporting || captions.length === 0}
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded text-sm font-medium transition-colors disabled:opacity-50"
+            >
+              {exporting ? 'Exporting...' : 'Download Video'}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -195,16 +223,21 @@ export default function VideoEditorPage() {
           {/* Video Player */}
           <div>
             <div className="relative bg-black rounded-lg overflow-hidden aspect-video">
-              <ReactPlayer
-                ref={playerRef as React.RefObject<never>}
-                url={videoUrl}
-                width="100%"
-                height="100%"
-                playing={isPlaying}
-                onProgress={({ playedSeconds }) => setCurrentTime(playedSeconds)}
+              <video
+                ref={playerRef as React.RefObject<HTMLVideoElement>}
+                src={videoUrl}
+                className="w-full h-full"
+                controls
+                playsInline
+                preload="metadata"
+                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
-                controls
+                onError={(e) => {
+                  console.error('Video error:', e.currentTarget.error);
+                  alert(`Video failed to load. URL: ${videoUrl}`);
+                }}
+                onLoadedMetadata={() => console.log('Video metadata loaded')}
               />
               
               {/* Caption Overlay */}
@@ -218,7 +251,7 @@ export default function VideoEditorPage() {
             </div>
             
             <div className="mt-4 text-gray-400 text-sm">
-              Current time: {formatTime(currentTime)}
+              Current time: {formatTime(currentTime)} | Video URL: <a href={videoUrl} target="_blank" className="text-blue-400 underline">{filename}</a>
             </div>
           </div>
 

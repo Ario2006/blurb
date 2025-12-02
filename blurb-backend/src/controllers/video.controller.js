@@ -124,6 +124,23 @@ const getStorageUsage = async (req, res) => {
   }
 };
 
+/**
+ * GET /api/videos/:id/export
+ * Export video with burned-in captions (returns downloadable file)
+ */
+const exportVideo = async (req, res) => {
+  try {
+    const filePath = await videoService.exportWithBurnedCaptions(req.params.id, req.user.id);
+    return res.download(filePath);
+  } catch (error) {
+    console.error('Export video error:', error);
+    if (error.status) {
+      return ApiResponse.error(res, error.message, error.status);
+    }
+    return ApiResponse.error(res, `Failed to export video: ${error.message || error}`);
+  }
+};
+
 module.exports = {
   uploadVideo,
   getVideos,
@@ -131,4 +148,5 @@ module.exports = {
   updateVideo,
   deleteVideo,
   getStorageUsage,
+  exportVideo,
 };

@@ -42,18 +42,22 @@ export default function DashboardPage() {
   useEffect(() => {
     if (user) {
       fetchVideos();
-      
-      // Poll for status updates every 5 seconds if any video is processing
-      const interval = setInterval(() => {
-        const hasProcessing = videos.some(v => v.status === 'PROCESSING');
-        if (hasProcessing) {
-          fetchVideos();
-        }
-      }, 5000);
-      
-      return () => clearInterval(interval);
     }
-  }, [user, fetchVideos, videos]);
+  }, [user, fetchVideos]);
+
+  // Separate effect for polling - only when there are processing videos
+  useEffect(() => {
+    if (!user) return;
+    
+    const hasProcessing = videos.some(v => v.status === 'PROCESSING');
+    if (!hasProcessing) return;
+
+    const interval = setInterval(() => {
+      fetchVideos();
+    }, 5000);
+    
+    return () => clearInterval(interval);
+  }, [user, videos.length, fetchVideos]); // Only re-run when video count changes
 
   if (authLoading || !user) {
     return (
