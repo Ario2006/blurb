@@ -73,6 +73,13 @@ export default function VideoEditorPage() {
   const [saving, setSaving] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Show toast notification
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
 
   const fetchVideo = useCallback(async () => {
     try {
@@ -117,10 +124,11 @@ export default function VideoEditorPage() {
       const res = await youtubeApi.transform(video.id, selectedMode);
       setVideo(res.data.data);
       setCaptions(res.data.data.captions || []);
-      alert(`Captions transformed to ${LANGUAGE_NAMES[selectedMode] || selectedMode}!`);
-    } catch (error: any) {
+      showToast(`Captions transformed to ${LANGUAGE_NAMES[selectedMode] || selectedMode}!`, 'success');
+    } catch (error: unknown) {
       console.error('Failed to transform:', error);
-      alert(error.response?.data?.message || 'Transformation failed');
+      const errorMessage = error instanceof Error ? error.message : 'Transformation failed. Please try again.';
+      showToast(errorMessage, 'error');
     } finally {
       setIsTransforming(false);
     }
@@ -139,9 +147,10 @@ export default function VideoEditorPage() {
         prev.map((c) => (c.id === captionId ? { ...c, text: editText } : c))
       );
       setEditingCaption(null);
+      showToast('Caption saved!', 'success');
     } catch (error) {
       console.error('Failed to update caption:', error);
-      alert('Failed to save caption');
+      showToast('Failed to save caption', 'error');
     } finally {
       setSaving(false);
     }
@@ -152,9 +161,10 @@ export default function VideoEditorPage() {
     try {
       await captionApi.delete(captionId);
       setCaptions((prev) => prev.filter((c) => c.id !== captionId));
+      showToast('Caption deleted', 'success');
     } catch (error) {
       console.error('Failed to delete caption:', error);
-      alert('Failed to delete caption');
+      showToast('Failed to delete caption', 'error');
     }
   };
 
@@ -164,9 +174,10 @@ export default function VideoEditorPage() {
     try {
       const res = await youtubeApi.getSummary(video.id);
       setSummary(res.data.data.summary);
+      showToast('Summary generated!', 'success');
     } catch (error) {
       console.error('Failed to get summary:', error);
-      alert('Failed to generate summary');
+      showToast('Failed to generate summary', 'error');
     } finally {
       setLoadingSummary(false);
     }
@@ -217,7 +228,7 @@ export default function VideoEditorPage() {
   const copyToClipboard = () => {
     const text = captions.map(c => c.text).join('\n\n');
     navigator.clipboard.writeText(text);
-    alert('Transcript copied to clipboard!');
+    showToast('Transcript copied to clipboard!', 'success');
   };
 
   if (authLoading || isLoading) {
@@ -246,6 +257,24 @@ export default function VideoEditorPage() {
 
   return (
     <div className="min-h-screen bg-gray-900">
+      {/* Toast Notification */}
+      {toast && (
+        <div className={`fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg ${
+          toast.type === 'success' ? 'bg-green-600' : 'bg-red-600'
+        } text-white flex items-center gap-2 animate-fade-in`}>
+          {toast.type === 'success' ? (
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          ) : (
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          )}
+          {toast.message}
+        </div>
+      )}
+
       {/* Header */}
       <header className="bg-gray-800 border-b border-gray-700">
         <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
@@ -365,7 +394,7 @@ export default function VideoEditorPage() {
                 </button>
 
                 <p className="text-gray-500 text-sm text-center">
-                  Powered by Gemini 2.0 Flash AI
+                  Powered by Gemini 2.5 Flash AI
                 </p>
               </div>
             </div>

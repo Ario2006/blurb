@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { youtubeApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -31,31 +31,31 @@ export default function AddYouTubePage() {
     }
   }, [user, authLoading, router]);
 
+  const validateUrl = useCallback(async (urlToValidate: string) => {
+    setIsValidating(true);
+    setError('');
+    try {
+      const res = await youtubeApi.validate(urlToValidate);
+      setVideoInfo(res.data.data);
+    } catch {
+      setVideoInfo({ valid: false, error: 'Invalid YouTube URL' });
+    } finally {
+      setIsValidating(false);
+    }
+  }, []);
+
   // Debounced URL validation
   useEffect(() => {
     const timer = setTimeout(() => {
       if (url.trim().length > 10) {
-        validateUrl();
+        validateUrl(url);
       } else {
         setVideoInfo(null);
       }
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [url]);
-
-  const validateUrl = async () => {
-    setIsValidating(true);
-    setError('');
-    try {
-      const res = await youtubeApi.validate(url);
-      setVideoInfo(res.data.data);
-    } catch (err: any) {
-      setVideoInfo({ valid: false, error: 'Invalid YouTube URL' });
-    } finally {
-      setIsValidating(false);
-    }
-  };
+  }, [url, validateUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,8 +72,9 @@ export default function AddYouTubePage() {
       const res = await youtubeApi.addVideo(url);
       const videoId = res.data.data.id;
       router.push(`/video/${videoId}`);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to add video');
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to add video';
+      setError(errorMessage);
     } finally {
       setIsAdding(false);
     }
