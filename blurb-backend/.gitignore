@@ -1,0 +1,8 @@
+node_modules
+.env
+src/uploads/videos/*
+src/uploads/audio/*
+!src/uploads/videos/.gitkeep
+!src/uploads/audio/.gitkeep
+.DS_Store
+/src/generated/prisma

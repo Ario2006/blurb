@@ -1,0 +1,113 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum VideoStatus {
+  UPLOADED
+  PROCESSING
+  TRANSCRIBED
+  FAILED
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  password      String
+  name          String?
+  role          Role           @default(USER)
+  isVerified    Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  videos        Video[]
+  refreshTokens RefreshToken[]
+
+  @@index([email])
+  @@index([createdAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+}
+
+model Video {
+  id          String      @id @default(uuid())
+  title       String
+  filename    String
+  filepath    String
+  mimetype    String
+  size        Int
+  duration    Float?
+  status      VideoStatus @default(UPLOADED)
+  userId      String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  captions    Caption[]
+  style       CaptionStyle?
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([title])
+}
+
+model Caption {
+  id         String   @id @default(uuid())
+  text       String
+  startTime  Float
+  endTime    Float
+  orderIndex Int
+  language   String   @default("en")
+  videoId    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  
+  video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+  @@index([startTime])
+  @@index([orderIndex])
+}
+
+model CaptionStyle {
+  id              String  @id @default(uuid())
+  fontFamily      String  @default("Arial")
+  fontSize        Int     @default(24)
+  fontColor       String  @default("#FFFFFF")
+  backgroundColor String  @default("#000000")
+  backgroundOpacity Float @default(0.7)
+  position        String  @default("bottom")
+  bold            Boolean @default(false)
+  italic          Boolean @default(false)
+  videoId         String  @unique
+  
+  video           Video   @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+}
